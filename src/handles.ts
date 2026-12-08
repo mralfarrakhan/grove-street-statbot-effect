@@ -81,27 +81,38 @@ export interface StreakResult {
   readonly count: number;
 }
 
+export const STREAK_WINDOW_MS = 6 * 60 * 60 * 1000;
+
 export const computeStreak = (
-  history: ReadonlyArray<{ readonly last_change: number }>,
+  history: ReadonlyArray<{ readonly last_change: number; readonly date?: DateTime.Utc }>,
+  options?: { readonly windowMs?: number },
 ): StreakResult => {
   const first = history[0];
-  if (!first) return { type: 'none', count: 0 };
-  if (first.last_change > 0) {
-    let count = 0;
-    for (const h of history) {
-      if (h.last_change > 0) count++;
-      else break;
+  if (!first || first.last_change === 0) return { type: 'none', count: 0 };
+
+  const isWin = first.last_change > 0;
+  const cutoffMs =
+    options?.windowMs !== undefined && first.date !== undefined
+      ? DateTime.toEpochMillis(first.date) - options.windowMs
+      : undefined;
+
+  let count = 0;
+  for (const h of history) {
+    if (
+      cutoffMs !== undefined &&
+      h.date !== undefined &&
+      DateTime.toEpochMillis(h.date) < cutoffMs
+    ) {
+      break;
     }
-    return { type: 'win', count };
-  } else if (first.last_change < 0) {
-    let count = 0;
-    for (const h of history) {
-      if (h.last_change < 0) count++;
-      else break;
+    if (isWin ? h.last_change > 0 : h.last_change < 0) {
+      count++;
+    } else {
+      break;
     }
-    return { type: 'loss', count };
   }
-  return { type: 'none', count: 0 };
+
+  return { type: isWin ? 'win' : 'loss', count };
 };
 
 export const makeGetLatestRankChange =
@@ -137,7 +148,7 @@ export const makeGetLatestRankChange =
       );
     }
 
-    const streak = computeStreak(m.data.history);
+    const streak = computeStreak(m.data.history, { windowMs: STREAK_WINDOW_MS });
     const streakCount = streak.count >= 3 ? streak.count : undefined;
 
     return fetchPlayerMatchPerformance(latest.match_id, m.data.account.puuid).pipe(

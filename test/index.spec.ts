@@ -1,8 +1,8 @@
 import { createExecutionContext, env, waitOnExecutionContext } from 'cloudflare:test';
-import { Cause, Data, Effect, Layer, Option, Schema } from 'effect';
+import { Cause, Data, DateTime, Effect, Layer, Option, Schema } from 'effect';
 import { describe, expect, it } from 'vitest';
 import worker from '../src/index';
-import { computeStreak, makeGetLatestRankChange } from '../src/handles';
+import { computeStreak, makeGetLatestRankChange, STREAK_WINDOW_MS } from '../src/handles';
 import { extractCauseDetails } from '../src/logger';
 import { getAgentPersona } from '../src/personas';
 import {
@@ -207,6 +207,22 @@ describe('Streak Calculation (computeStreak)', () => {
     expect(streak.type).toBe('none');
     expect(streak.count).toBe(0);
   });
+
+  it('restricts streak to matches within windowMs when specified, while preserving all-time streaks without it', () => {
+    const history = [
+      { last_change: 22, date: DateTime.unsafeMake('2026-10-24T23:00:00Z') },
+      { last_change: 18, date: DateTime.unsafeMake('2026-10-24T20:00:00Z') },
+      { last_change: 24, date: DateTime.unsafeMake('2026-10-24T16:59:59Z') }, // > 6h before newest
+    ];
+
+    const windowed = computeStreak(history, { windowMs: STREAK_WINDOW_MS });
+    expect(windowed.type).toBe('win');
+    expect(windowed.count).toBe(2);
+
+    const allTime = computeStreak(history);
+    expect(allTime.type).toBe('win');
+    expect(allTime.count).toBe(3);
+  });
 });
 
 describe('Escalating Partner Prompts', () => {
@@ -282,7 +298,13 @@ describe('Escalating Partner Prompts', () => {
 
 describe('Milestone & Rank Change Resolution', () => {
   const makeMockHistory = (
-    entries: Array<{ matchId: string; tierId: number; tierName: string; lastChange: number }>,
+    entries: Array<{
+      matchId: string;
+      tierId: number;
+      tierName: string;
+      lastChange: number;
+      date?: string;
+    }>,
   ) =>
     Schema.decodeUnknownSync(MMRHistoryV2)({
       status: 200,
@@ -302,7 +324,7 @@ describe('Milestone & Rank Change Resolution', () => {
           elo: 1050,
           refunded_rr: 0,
           was_derank_protected: false,
-          date: '2026-10-24T23:50:45.517Z',
+          date: e.date ?? '2026-10-24T23:50:45.517Z',
         })),
       },
     });
@@ -397,11 +419,65 @@ describe('Milestone & Rank Change Resolution', () => {
     }
   });
 
-  it('returns LossStreak when tier did not change and player is on a 3-game losing skid', async () => {
+  it('returns NoChange when 3rd consecutive win is outside the 6-hour rolling window', async () => {
     const mmr = makeMockHistory([
-      { matchId: 'm3', tierId: 15, tierName: 'Platinum 1', lastChange: -18 },
-      { matchId: 'm2', tierId: 15, tierName: 'Platinum 1', lastChange: -20 },
-      { matchId: 'm1', tierId: 15, tierName: 'Platinum 1', lastChange: -15 },
+      {
+        matchId: 'm3',
+        tierId: 15,
+        tierName: 'Platinum 1',
+        lastChange: 21,
+        date: '2026-10-24T23:00:00Z',
+      },
+      {
+        matchId: 'm2',
+        tierId: 15,
+        tierName: 'Platinum 1',
+        lastChange: 19,
+        date: '2026-10-24T19:00:00Z',
+      },
+      {
+        matchId: 'm1',
+        tierId: 15,
+        tierName: 'Platinum 1',
+        lastChange: 23,
+        date: '2026-10-24T12:00:00Z',
+      },
+    ]);
+
+    const normalPerf = { character: 'Omen', kills: 14, deaths: 12, assists: 8, score: 4100 };
+
+    const result = await Effect.runPromise(
+      makeGetLatestRankChange(mmr)(Option.some('m2')).pipe(
+        Effect.provide(Layer.merge(createMockKV(normalPerf), dummyHttp)),
+      ),
+    );
+
+    expect(result._tag).toBe('NoChange');
+  });
+
+  it('returns LossStreak when tier did not change and player is on a 3-game losing skid within 6 hours', async () => {
+    const mmr = makeMockHistory([
+      {
+        matchId: 'm3',
+        tierId: 15,
+        tierName: 'Platinum 1',
+        lastChange: -18,
+        date: '2026-10-24T23:00:00Z',
+      },
+      {
+        matchId: 'm2',
+        tierId: 15,
+        tierName: 'Platinum 1',
+        lastChange: -20,
+        date: '2026-10-24T20:30:00Z',
+      },
+      {
+        matchId: 'm1',
+        tierId: 15,
+        tierName: 'Platinum 1',
+        lastChange: -15,
+        date: '2026-10-24T18:00:00Z',
+      },
     ]);
 
     const normalPerf = { character: 'Sova', kills: 12, deaths: 15, assists: 4, score: 3800 };
