@@ -2,7 +2,12 @@ import { createExecutionContext, env, waitOnExecutionContext } from 'cloudflare:
 import { Cause, Data, DateTime, Effect, Layer, Option, Schema } from 'effect';
 import { describe, expect, it } from 'vitest';
 import worker from '../src/index';
-import { computeStreak, makeGetLatestRankChange, STREAK_WINDOW_MS } from '../src/handles';
+import {
+  buildMatchHighlights,
+  computeStreak,
+  makeGetLatestRankChange,
+  STREAK_WINDOW_MS,
+} from '../src/handles';
 import { extractCauseDetails } from '../src/logger';
 import { AGENT_PERSONAS, getAgentPersona } from '../src/personas';
 import {
@@ -164,6 +169,39 @@ describe('Schema Resilience with Riot Edge Cases', () => {
     expect(decoded.data.history[0].map.id).toBe('');
     expect(decoded.data.history[0].season.id).toBe('');
     expect(decoded.data.history[0].match_id).toBe('067a1956-0f12-4f97-bd8c-ab7d0863f4ee');
+  });
+
+  it('decodes MMRHistoryV2 with optional rr_performance_bonus and match_length', () => {
+    const mockMmrPayload = {
+      status: 200,
+      data: {
+        account: {
+          name: 'JeffDaBezos',
+          tag: '1001',
+          puuid: '8a809c68-5e70-5769-8f1b-3ecbbfbf137d',
+        },
+        history: [
+          {
+            tier: { id: 10, name: 'Silver 2' },
+            match_id: 'f110ee9a-50a4-4a76-bda5-71758b94f86d',
+            map: { id: 'map-1', name: 'Summit' },
+            season: { id: 'season-1', short: 'e11a6' },
+            rr: 29,
+            last_change: 19,
+            elo: 729,
+            refunded_rr: 0,
+            was_derank_protected: false,
+            date: '2026-12-03T18:02:06.471Z',
+            rr_performance_bonus: 3,
+            match_length: 2_820_000,
+          },
+        ],
+      },
+    };
+
+    const decoded = Schema.decodeUnknownSync(MMRHistoryV2)(mockMmrPayload);
+    expect(decoded.data.history[0].rr_performance_bonus).toBe(3);
+    expect(decoded.data.history[0].match_length).toBe(2_820_000);
   });
 
   it('decodes AccountV2 with string card and title IDs', () => {
@@ -339,6 +377,54 @@ describe('Escalating Partner Prompts', () => {
     expect(withoutCatchphrase).toContain(`Delivery angle: ${CREATIVE_ANGLES[2]}.`);
     expect(withoutCatchphrase).toContain(`${MENTION_PLACEMENTS[1]} (<@123456789>).`);
     expect(withoutCatchphrase).not.toContain('Optional catchphrase inspiration');
+  });
+
+  it('builds richer match highlights and renders them into partner prompts', () => {
+    const marathonHighlights = buildMatchHighlights({
+      performanceBonus: 5,
+      matchLengthMs: 48 * 60 * 1000,
+      perf: {
+        character: 'Omen',
+        kills: 21,
+        deaths: 16,
+        assists: 14,
+        score: 5200,
+        isMatchMvp: true,
+        isTeamMvp: true,
+      },
+    });
+    expect(marathonHighlights).toEqual([
+      '+5 RR performance bonus',
+      'marathon 48-minute match (likely overtime)',
+      'Match MVP',
+      'playmaker with 14 assists',
+    ]);
+
+    const stompHighlights = buildMatchHighlights({
+      matchLengthMs: 20 * 60 * 1000,
+      perf: {
+        character: 'Jett',
+        kills: 15,
+        deaths: 21,
+        assists: 3,
+        score: 3600,
+        isMatchMvp: false,
+        isTeamMvp: true,
+      },
+    });
+    expect(stompHighlights).toEqual([
+      'fast 20-minute stomp',
+      'Team MVP',
+      'rough gunfights (21 deaths)',
+    ]);
+
+    const prompt = buildWinStreakPartnerPrompt(
+      { ...dummyCtx, matchHighlights: marathonHighlights },
+      3,
+    );
+    expect(prompt).toContain(
+      'Match highlights: +5 RR performance bonus; marathon 48-minute match (likely overtime); Match MVP; playmaker with 14 assists.',
+    );
   });
 });
 

@@ -9,6 +9,8 @@ export type Report = Data.TaggedEnum<{
     readonly map: string;
     readonly lastChange: number;
     readonly kills?: number;
+    readonly performanceBonus?: number;
+    readonly matchLengthMs?: number;
   };
   DownRank: {
     readonly oldRank: string;
@@ -18,6 +20,8 @@ export type Report = Data.TaggedEnum<{
     readonly lastChange: number;
     readonly streakCount?: number;
     readonly kills?: number;
+    readonly performanceBonus?: number;
+    readonly matchLengthMs?: number;
   };
   UpRank: {
     readonly oldRank: string;
@@ -27,6 +31,8 @@ export type Report = Data.TaggedEnum<{
     readonly lastChange: number;
     readonly streakCount?: number;
     readonly kills?: number;
+    readonly performanceBonus?: number;
+    readonly matchLengthMs?: number;
   };
   DerankProtected: {
     readonly rank: string;
@@ -34,6 +40,8 @@ export type Report = Data.TaggedEnum<{
     readonly map: string;
     readonly lastChange: number;
     readonly kills?: number;
+    readonly performanceBonus?: number;
+    readonly matchLengthMs?: number;
   };
   RefundedRR: {
     readonly amount: number;
@@ -45,6 +53,8 @@ export type Report = Data.TaggedEnum<{
     readonly map: string;
     readonly lastChange: number;
     readonly kills?: number;
+    readonly performanceBonus?: number;
+    readonly matchLengthMs?: number;
   };
   LossStreak: {
     readonly streakCount: number;
@@ -52,6 +62,8 @@ export type Report = Data.TaggedEnum<{
     readonly map: string;
     readonly lastChange: number;
     readonly kills?: number;
+    readonly performanceBonus?: number;
+    readonly matchLengthMs?: number;
   };
   MonsterCarry: {
     readonly kills: number;
@@ -63,6 +75,8 @@ export type Report = Data.TaggedEnum<{
     readonly map: string;
     readonly lastChange: number;
     readonly isMatchMvp?: boolean;
+    readonly performanceBonus?: number;
+    readonly matchLengthMs?: number;
   };
 }>;
 

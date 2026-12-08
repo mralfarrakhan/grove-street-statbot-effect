@@ -29,6 +29,7 @@ export interface PartnerPromptContext {
   readonly map: string;
   readonly lastChange: number;
   readonly kda?: string;
+  readonly matchHighlights?: ReadonlyArray<string>;
   readonly styleCue?: PromptStyleCue;
 }
 
@@ -73,15 +74,22 @@ const renderPartnerPrompt = (
   matchStats: string,
   task: string,
   extraRules?: ReadonlyArray<string>,
-): string =>
-  [
+): string => {
+  const highlights =
+    ctx.matchHighlights && ctx.matchHighlights.length > 0
+      ? [`Match highlights: ${ctx.matchHighlights.join('; ')}.`]
+      : [];
+
+  return [
     renderPersonaBlock(ctx.persona, ctx.styleCue?.catchphrase),
     '',
     `Situation: ${situation}`,
     `Match stats: ${matchStats}`,
+    ...highlights,
     `Task: ${task}`,
     renderRulesBlock(ctx, extraRules),
   ].join('\n');
+};
 
 export const buildUpRankPartnerPrompt = (
   ctx: PartnerPromptContext,

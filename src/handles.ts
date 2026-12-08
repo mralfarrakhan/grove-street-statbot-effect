@@ -31,7 +31,7 @@ import {
   type Report,
 } from './model';
 import { getAgentPersona } from './personas';
-import { fetchPlayerMatchPerformance } from './match';
+import { fetchPlayerMatchPerformance, type PlayerMatchPerformance } from './match';
 import { logStructuredError } from './logger';
 import {
   type PartnerPromptContext,
@@ -170,6 +170,8 @@ export const makeGetLatestRankChange =
             map: latest.map.name,
             lastChange: latest.last_change,
             kills,
+            performanceBonus: latest.rr_performance_bonus,
+            matchLengthMs: latest.match_length,
           });
         }
 
@@ -185,6 +187,8 @@ export const makeGetLatestRankChange =
                   map: l.map.name,
                   lastChange: l.last_change,
                   kills,
+                  performanceBonus: l.rr_performance_bonus,
+                  matchLengthMs: l.match_length,
                 }),
               ),
               Match.when({ v: ({ l, r }) => l.season.id !== r.season.id }, () => NewSeason()),
@@ -199,6 +203,8 @@ export const makeGetLatestRankChange =
                     lastChange: l.last_change,
                     streakCount: streak.type === 'win' ? streakCount : undefined,
                     kills,
+                    performanceBonus: l.rr_performance_bonus,
+                    matchLengthMs: l.match_length,
                   }),
               ),
               Match.when(
@@ -212,6 +218,8 @@ export const makeGetLatestRankChange =
                     lastChange: l.last_change,
                     streakCount: streak.type === 'loss' ? streakCount : undefined,
                     kills,
+                    performanceBonus: l.rr_performance_bonus,
+                    matchLengthMs: l.match_length,
                   }),
               ),
               Match.option,
@@ -230,6 +238,8 @@ export const makeGetLatestRankChange =
             map: latest.map.name,
             lastChange: latest.last_change,
             kills,
+            performanceBonus: latest.rr_performance_bonus,
+            matchLengthMs: latest.match_length,
           });
         }
 
@@ -240,6 +250,8 @@ export const makeGetLatestRankChange =
             map: latest.map.name,
             lastChange: latest.last_change,
             kills,
+            performanceBonus: latest.rr_performance_bonus,
+            matchLengthMs: latest.match_length,
           });
         }
 
@@ -259,6 +271,8 @@ export const makeGetLatestRankChange =
             map: latest.map.name,
             lastChange: latest.last_change,
             isMatchMvp: perf.isMatchMvp,
+            performanceBonus: latest.rr_performance_bonus,
+            matchLengthMs: latest.match_length,
           });
         }
 
@@ -343,11 +357,54 @@ const pickOptionalCatchphrase = (
         Effect.map(([include, idx]) => (include ? catchphrases[idx] : undefined)),
       );
 
+export const buildMatchHighlights = ({
+  perf,
+  performanceBonus,
+  matchLengthMs,
+}: {
+  readonly perf?: PlayerMatchPerformance;
+  readonly performanceBonus?: number;
+  readonly matchLengthMs?: number;
+}): Array<string> => {
+  const highlights: string[] = [];
+
+  if (performanceBonus !== undefined && performanceBonus > 0) {
+    highlights.push(`+${performanceBonus} RR performance bonus`);
+  }
+
+  if (matchLengthMs !== undefined && matchLengthMs > 0) {
+    const minutes = Math.round(matchLengthMs / 60_000);
+    if (matchLengthMs >= 45 * 60 * 1000) {
+      highlights.push(`marathon ${minutes}-minute match (likely overtime)`);
+    } else if (matchLengthMs <= 22 * 60 * 1000) {
+      highlights.push(`fast ${minutes}-minute stomp`);
+    }
+  }
+
+  if (perf) {
+    if (perf.isMatchMvp) {
+      highlights.push('Match MVP');
+    } else if (perf.isTeamMvp) {
+      highlights.push('Team MVP');
+    }
+    if (perf.assists >= 12) {
+      highlights.push(`playmaker with ${perf.assists} assists`);
+    }
+    if (perf.deaths >= 20 && perf.kills < perf.deaths) {
+      highlights.push(`rough gunfights (${perf.deaths} deaths)`);
+    }
+  }
+
+  return highlights;
+};
+
 const buildMatchReport = ({
   p,
   matchId,
   map,
   lastChange,
+  performanceBonus,
+  matchLengthMs,
   buildPrompt,
   fallback,
 }: {
@@ -355,6 +412,8 @@ const buildMatchReport = ({
   matchId: string;
   map: string;
   lastChange: number;
+  performanceBonus?: number;
+  matchLengthMs?: number;
   buildPrompt: (ctx: PartnerPromptContext) => string;
   fallback: string;
 }) =>
@@ -380,11 +439,13 @@ const buildMatchReport = ({
           );
 
           const persona = getAgentPersona(selectedAgent.displayName);
-          const kda = pipe(
-            maybePerf,
-            Option.map((perf) => `${perf.kills}/${perf.deaths}/${perf.assists}`),
-            Option.getOrUndefined,
-          );
+          const perf = Option.getOrUndefined(maybePerf);
+          const kda = perf ? `${perf.kills}/${perf.deaths}/${perf.assists}` : undefined;
+          const matchHighlights = buildMatchHighlights({
+            perf,
+            performanceBonus,
+            matchLengthMs,
+          });
 
           return Effect.all({
             angle: pickRandom(CREATIVE_ANGLES),
@@ -399,6 +460,7 @@ const buildMatchReport = ({
                 map: map !== '' ? map : 'Unknown Map',
                 lastChange,
                 kda,
+                matchHighlights,
                 styleCue,
               });
 
@@ -442,69 +504,129 @@ const makeBuildReport = (p: Player) => (r: Report) =>
             });
           }),
         ),
-      FirstRank: ({ rank, matchId, map, lastChange }) =>
+      FirstRank: ({ rank, matchId, map, lastChange, performanceBonus, matchLengthMs }) =>
         buildMatchReport({
           p,
           matchId,
           map,
           lastChange,
+          performanceBonus,
+          matchLengthMs,
           buildPrompt: (ctx) => buildFirstRankPartnerPrompt(ctx, rank),
           fallback: `**${p.name}#${p.tag}** calibrated as ${rank} on ${map}. Ready for the climb, <@${p.discord_user_id}>.`,
         }),
-      UpRank: ({ oldRank, newRank, matchId, map, lastChange, streakCount, kills }) =>
+      UpRank: ({
+        oldRank,
+        newRank,
+        matchId,
+        map,
+        lastChange,
+        streakCount,
+        kills,
+        performanceBonus,
+        matchLengthMs,
+      }) =>
         buildMatchReport({
           p,
           matchId,
           map,
           lastChange,
+          performanceBonus,
+          matchLengthMs,
           buildPrompt: (ctx) =>
             buildUpRankPartnerPrompt(ctx, oldRank, newRank, { streakCount, kills }),
           fallback: `**${p.name}#${p.tag}** has been promoted to ${newRank}${streakCount && streakCount >= 3 ? ` (${streakCount}-game heater!)` : ''}${kills && kills >= 30 ? ` with ${kills} kills` : ''}! Well played on ${map}, <@${p.discord_user_id}>.`,
         }),
-      DownRank: ({ oldRank, newRank, matchId, map, lastChange, streakCount, kills }) =>
+      DownRank: ({
+        oldRank,
+        newRank,
+        matchId,
+        map,
+        lastChange,
+        streakCount,
+        kills,
+        performanceBonus,
+        matchLengthMs,
+      }) =>
         buildMatchReport({
           p,
           matchId,
           map,
           lastChange,
+          performanceBonus,
+          matchLengthMs,
           buildPrompt: (ctx) =>
             buildDownRankPartnerPrompt(ctx, oldRank, newRank, { streakCount, kills }),
           fallback: `**${p.name}#${p.tag}** has been demoted to ${newRank}${streakCount && streakCount >= 3 ? ` (${streakCount}-game losing skid)` : ''}. Tough game on ${map}, <@${p.discord_user_id}>.`,
         }),
-      DerankProtected: ({ rank, matchId, map, lastChange }) =>
+      DerankProtected: ({ rank, matchId, map, lastChange, performanceBonus, matchLengthMs }) =>
         buildMatchReport({
           p,
           matchId,
           map,
           lastChange,
+          performanceBonus,
+          matchLengthMs,
           buildPrompt: (ctx) => buildDerankProtectedPartnerPrompt(ctx, rank),
           fallback: `**${p.name}#${p.tag}** was saved from demoting by the derank shield on ${map}! Still ${rank}, <@${p.discord_user_id}>.`,
         }),
-      WinStreak: ({ streakCount, matchId, map, lastChange, kills }) =>
+      WinStreak: ({
+        streakCount,
+        matchId,
+        map,
+        lastChange,
+        kills,
+        performanceBonus,
+        matchLengthMs,
+      }) =>
         buildMatchReport({
           p,
           matchId,
           map,
           lastChange,
+          performanceBonus,
+          matchLengthMs,
           buildPrompt: (ctx) => buildWinStreakPartnerPrompt(ctx, streakCount, kills),
           fallback: `🔥 **${p.name}#${p.tag}** is on a ${streakCount}-game heater! Gained +${lastChange} RR on ${map}${kills && kills >= 30 ? ` with ${kills} kills` : ''}. Unstoppable, <@${p.discord_user_id}>!`,
         }),
-      LossStreak: ({ streakCount, matchId, map, lastChange, kills }) =>
+      LossStreak: ({
+        streakCount,
+        matchId,
+        map,
+        lastChange,
+        kills,
+        performanceBonus,
+        matchLengthMs,
+      }) =>
         buildMatchReport({
           p,
           matchId,
           map,
           lastChange,
+          performanceBonus,
+          matchLengthMs,
           buildPrompt: (ctx) => buildLossStreakPartnerPrompt(ctx, streakCount, kills),
           fallback: `⚠️ **Tilt Alert**: **${p.name}#${p.tag}** has dropped ${streakCount} consecutive games (${lastChange} RR on ${map}). Take a breather and reset mental, <@${p.discord_user_id}>.`,
         }),
-      MonsterCarry: ({ kills, score, won, matchId, map, lastChange, isMatchMvp }) => {
+      MonsterCarry: ({
+        kills,
+        score,
+        won,
+        matchId,
+        map,
+        lastChange,
+        isMatchMvp,
+        performanceBonus,
+        matchLengthMs,
+      }) => {
         const mvpTitle = isMatchMvp ? 'Match MVP' : 'Team MVP';
         return buildMatchReport({
           p,
           matchId,
           map,
           lastChange,
+          performanceBonus,
+          matchLengthMs,
           buildPrompt: (ctx) => buildMonsterCarryPartnerPrompt(ctx, kills, won, mvpTitle),
           fallback: won
             ? `👑 **Monster Carry**: **${p.name}#${p.tag}** dropped ${kills} kills as ${mvpTitle} on ${map} (Score: ${score}) to secure the victory! Masterclass, <@${p.discord_user_id}>!`

@@ -58,6 +58,8 @@ const MMRHistoryV2HistorySchema = Schema.Struct({
   refunded_rr: Schema.Number,
   was_derank_protected: Schema.Boolean,
   date: Schema.DateTimeUtc,
+  rr_performance_bonus: Schema.optional(Schema.Number),
+  match_length: Schema.optional(Schema.Number),
 });
 
 export type MMRHistoryV2History = typeof MMRHistoryV2HistorySchema.Type;
