@@ -35,6 +35,8 @@ import { fetchPlayerMatchPerformance } from './match';
 import { logStructuredError } from './logger';
 import {
   type PartnerPromptContext,
+  CREATIVE_ANGLES,
+  MENTION_PLACEMENTS,
   buildCommanderRefundPrompt,
   buildDerankProtectedPartnerPrompt,
   buildDownRankPartnerPrompt,
@@ -329,6 +331,18 @@ const generateAndCreateHookMessage = ({
     Effect.catchAll(() => Effect.succeed(Option.none<HookMessage>())),
   );
 
+const pickRandom = <A>(items: readonly [A, ...Array<A>]): Effect.Effect<A> =>
+  Random.nextIntBetween(0, items.length).pipe(Effect.map((idx) => items[idx] ?? items[0]));
+
+const pickOptionalCatchphrase = (
+  catchphrases: ReadonlyArray<string>,
+): Effect.Effect<string | undefined> =>
+  catchphrases.length === 0
+    ? Effect.succeed(undefined)
+    : Effect.all([Random.nextBoolean, Random.nextIntBetween(0, catchphrases.length)]).pipe(
+        Effect.map(([include, idx]) => (include ? catchphrases[idx] : undefined)),
+      );
+
 const buildMatchReport = ({
   p,
   matchId,
@@ -372,20 +386,29 @@ const buildMatchReport = ({
             Option.getOrUndefined,
           );
 
-          const prompt = buildPrompt({
-            player: `**${p.name}#${p.tag}**`,
-            discordMention: `<@${p.discord_user_id}>`,
-            persona,
-            map: map !== '' ? map : 'Unknown Map',
-            lastChange,
-            kda,
-          });
+          return Effect.all({
+            angle: pickRandom(CREATIVE_ANGLES),
+            mentionPlacement: pickRandom(MENTION_PLACEMENTS),
+            catchphrase: pickOptionalCatchphrase(persona.catchphrases),
+          }).pipe(
+            Effect.flatMap((styleCue) => {
+              const prompt = buildPrompt({
+                player: `**${p.name}#${p.tag}**`,
+                discordMention: `<@${p.discord_user_id}>`,
+                persona,
+                map: map !== '' ? map : 'Unknown Map',
+                lastChange,
+                kda,
+                styleCue,
+              });
 
-          return generateAndCreateHookMessage({
-            agent: selectedAgent,
-            prompt,
-            fallback,
-          });
+              return generateAndCreateHookMessage({
+                agent: selectedAgent,
+                prompt,
+                fallback,
+              });
+            }),
+          );
         }),
       );
     }),

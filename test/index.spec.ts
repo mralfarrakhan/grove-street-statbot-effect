@@ -11,6 +11,8 @@ import {
   buildMonsterCarryPartnerPrompt,
   buildUpRankPartnerPrompt,
   buildWinStreakPartnerPrompt,
+  CREATIVE_ANGLES,
+  MENTION_PLACEMENTS,
 } from '../src/prompts';
 import { AccountV2, MMRHistoryV2 } from '../src/schemas';
 import { KVClient } from '../src/services';
@@ -305,6 +307,38 @@ describe('Escalating Partner Prompts', () => {
     expect(prompt).toContain('Diamond 3');
     expect(prompt).toContain('3-game losing skid');
     expect(prompt).toContain('31 kills');
+  });
+
+  it('rotates style cues, creative angles, mention placement, and optional single catchphrase', () => {
+    const withCatchphrase = buildWinStreakPartnerPrompt(
+      {
+        ...dummyCtx,
+        styleCue: {
+          angle: CREATIVE_ANGLES[0],
+          mentionPlacement: MENTION_PLACEMENTS[0],
+          catchphrase: 'The hunt begins.',
+        },
+      },
+      3,
+    );
+    expect(withCatchphrase).toContain(`Delivery angle: ${CREATIVE_ANGLES[0]}.`);
+    expect(withCatchphrase).toContain(`${MENTION_PLACEMENTS[0]} (<@123456789>).`);
+    expect(withCatchphrase).toContain('The hunt begins.');
+    expect(withCatchphrase).not.toContain('They will cower!');
+
+    const withoutCatchphrase = buildWinStreakPartnerPrompt(
+      {
+        ...dummyCtx,
+        styleCue: {
+          angle: CREATIVE_ANGLES[2],
+          mentionPlacement: MENTION_PLACEMENTS[1],
+        },
+      },
+      3,
+    );
+    expect(withoutCatchphrase).toContain(`Delivery angle: ${CREATIVE_ANGLES[2]}.`);
+    expect(withoutCatchphrase).toContain(`${MENTION_PLACEMENTS[1]} (<@123456789>).`);
+    expect(withoutCatchphrase).not.toContain('Optional catchphrase inspiration');
   });
 });
 
