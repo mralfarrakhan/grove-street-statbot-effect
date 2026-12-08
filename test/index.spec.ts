@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import worker from '../src/index';
 import { computeStreak, makeGetLatestRankChange, STREAK_WINDOW_MS } from '../src/handles';
 import { extractCauseDetails } from '../src/logger';
-import { getAgentPersona } from '../src/personas';
+import { AGENT_PERSONAS, getAgentPersona } from '../src/personas';
 import {
   buildDownRankPartnerPrompt,
   buildLossStreakPartnerPrompt,
@@ -116,6 +116,18 @@ describe('Agent Personas', () => {
     expect(unknown.displayName).toBe('UnknownAgent99');
     expect(unknown.catchphrases.length).toBeGreaterThan(0);
     expect(unknown.partnerTone).toBeTruthy();
+  });
+
+  it('resolves agent names case-insensitively and includes newer agents with enriched catchphrases', () => {
+    expect(getAgentPersona('jett').displayName).toBe('Jett');
+    for (const name of ['Tejo', 'Waylay', 'Veto', 'Miks', 'Hush']) {
+      const persona = getAgentPersona(name);
+      expect(persona.displayName).toBe(name);
+      expect(persona.catchphrases.length).toBeGreaterThanOrEqual(6);
+    }
+    for (const persona of Object.values(AGENT_PERSONAS)) {
+      expect(persona.catchphrases.length).toBeGreaterThanOrEqual(6);
+    }
   });
 });
 
