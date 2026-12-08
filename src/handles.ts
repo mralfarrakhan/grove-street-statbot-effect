@@ -11,15 +11,7 @@ import {
   Random,
   Schema,
 } from 'effect';
-import {
-  Player,
-  MMRHistoryV2,
-  Agents,
-  Agent,
-  AIResponse,
-  HookMessage,
-  MMRHistoryV2Account,
-} from './schemas';
+import { AccountV2, Agent, Agents, AIResponse, HookMessage, MMRHistoryV2, Player } from './schemas';
 import { HttpClient, HttpClientRequest, HttpClientResponse } from '@effect/platform';
 import { env } from 'cloudflare:workers';
 import { AIClient, KVClient } from './services';
@@ -67,6 +59,19 @@ const makeFetchMMRHistoryV2 = (player: Player) =>
         HttpClientRequest.setHeaders({ Authorization: env.VALAPIKEY, Accept: '*/*' }),
         c.execute,
         Effect.flatMap(HttpClientResponse.schemaBodyJson(MMRHistoryV2)),
+      ),
+    ),
+  );
+
+const makeFetchAccountByPuuid = (player: Player) =>
+  HttpClient.HttpClient.pipe(
+    Effect.flatMap((c) =>
+      HttpClientRequest.get(
+        `https://api.henrikdev.xyz/valorant/v2/by-puuid/account/${player.puuid}`,
+      ).pipe(
+        HttpClientRequest.setHeaders({ Authorization: env.VALAPIKEY, Accept: '*/*' }),
+        c.execute,
+        Effect.flatMap(HttpClientResponse.schemaBodyJson(AccountV2)),
       ),
     ),
   );
@@ -524,7 +529,11 @@ const makeReporting =
       Effect.either,
     );
 
-const makeUpdateAccount = (account: MMRHistoryV2Account) =>
+const makeUpdateAccount = (account: {
+  readonly puuid: string;
+  readonly name: string;
+  readonly tag: string;
+}) =>
   D1Client.D1Client.pipe(
     Effect.flatMap(
       (v) =>
@@ -562,13 +571,35 @@ export const scheduled = dbGetPlayers.pipe(
     Effect.forEach(
       v,
       (z) =>
-        makeFetchMMRHistoryV2(z).pipe(
-          (x) =>
-            Effect.zipLeft(
-              x.pipe(makeReporting(z)),
-              x.pipe(Effect.flatMap(({ data }) => makeUpdateAccount(data.account))),
-              { concurrent: true },
+        Effect.all(
+          [
+            makeFetchAccountByPuuid(z).pipe(
+              Effect.flatMap(({ data }) =>
+                makeUpdateAccount(data).pipe(
+                  Effect.as(
+                    new Player({
+                      puuid: z.puuid,
+                      name: data.name,
+                      tag: data.tag,
+                      discord_user_id: z.discord_user_id,
+                    }),
+                  ),
+                ),
+              ),
+              Effect.catchAllCause((cause) =>
+                logStructuredError('player_account_sync_failure', cause, {
+                  puuid: z.puuid,
+                  player: `${z.name}#${z.tag}`,
+                }).pipe(Effect.as(z)),
+              ),
             ),
+            makeFetchMMRHistoryV2(z),
+          ],
+          { concurrency: 2 },
+        ).pipe(
+          Effect.flatMap(([updatedPlayer, mmr]) =>
+            makeReporting(updatedPlayer)(Effect.succeed(mmr)),
+          ),
           Effect.catchAllCause((cause) =>
             logStructuredError('player_cron_failure', cause, {
               puuid: z.puuid,
