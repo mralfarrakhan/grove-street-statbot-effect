@@ -52,7 +52,7 @@ export class AIError extends Data.TaggedError('AIError')<{
 export class AIClient extends Context.Tag('AIClient')<
   AIClient,
   {
-    readonly run: (prompt: string) => Effect.Effect<Record<string, unknown>, AIError>;
+    readonly run: (prompt: string) => Effect.Effect<unknown, AIError>;
   }
 >() {}
 
@@ -61,8 +61,8 @@ export const AILive = Layer.succeed(
   AIClient.of({
     run: (prompt) =>
       Effect.tryPromise({
-        try: () =>
-          env.AI.run('@cf/meta/llama-3.3-70b-instruct', {
+        try: async () => {
+          const out = await env.AI.run('@cf/meta/llama-3.3-70b-instruct-fp8-fast', {
             messages: [
               {
                 role: 'system',
@@ -71,9 +71,13 @@ export const AILive = Layer.succeed(
               },
               { role: 'user', content: prompt },
             ],
-            temperature: 0.75,
+            temperature: 0.9,
+            frequency_penalty: 0.5,
+            presence_penalty: 0.5,
             max_tokens: 256,
-          }),
+          });
+          return typeof out === 'string' ? { response: out } : out;
+        },
         catch: (e) => new AIError({ cause: e }),
       }),
   }),

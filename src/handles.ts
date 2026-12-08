@@ -1,6 +1,7 @@
 import { D1Client } from '@effect/sql-d1';
 import {
   Array,
+  Cause,
   Console,
   DateTime,
   Effect,
@@ -299,10 +300,20 @@ const generateAndCreateHookMessage = ({
   AIClient.pipe(
     Effect.flatMap((ai) => ai.run(prompt)),
     Effect.flatMap((v) => Schema.decodeUnknown(AIResponse)(v)),
-    Effect.map((res) => {
+    Effect.flatMap((res) => {
       const text = res.response ?? res.choices?.[0]?.message.content;
-      return text && text.trim().length > 0 ? cleanDialogue(text) : fallback;
+      if (text && text.trim().length > 0) {
+        return Effect.succeed(cleanDialogue(text));
+      }
+      return logStructuredError(
+        'ai_empty_response',
+        Cause.fail(new Error('Workers AI returned empty dialogue')),
+        { agent: agent.displayName },
+      ).pipe(Effect.as(fallback));
     }),
+    Effect.tapErrorCause((cause) =>
+      logStructuredError('ai_generation_failure', cause, { agent: agent.displayName }),
+    ),
     Effect.orElseSucceed(() => fallback),
     Effect.flatMap((content) =>
       Schema.decodeUnknown(HookMessage)({
@@ -310,6 +321,9 @@ const generateAndCreateHookMessage = ({
         username: agent.displayName,
         avatar_url: agent.displayIcon.toString(),
       }),
+    ),
+    Effect.tapErrorCause((cause) =>
+      logStructuredError('hook_message_decode_failure', cause, { agent: agent.displayName }),
     ),
     Effect.map(Option.some),
     Effect.catchAll(() => Effect.succeed(Option.none<HookMessage>())),
