@@ -1,6 +1,7 @@
 export interface AgentPersona {
   displayName: string;
   archetype: 'Duelist' | 'Initiator' | 'Controller' | 'Sentinel';
+  verbosity: 'terse' | 'balanced' | 'chatty';
   voiceTraits: string;
   nativeLanguageSlips: string;
   catchphrases: string[];
@@ -11,6 +12,7 @@ export const AGENT_PERSONAS: Record<string, AgentPersona> = {
   Jett: {
     displayName: 'Jett',
     archetype: 'Duelist',
+    verbosity: 'chatty',
     voiceTraits: 'Breezy, cocky, fast-talking South Korean wind radiant.',
     nativeLanguageSlips: 'Korean slips: "Aish!", "Daebak", "Gaja!", "Pabo", "Jinjja".',
     catchphrases: [
@@ -27,6 +29,7 @@ export const AGENT_PERSONAS: Record<string, AgentPersona> = {
   Phoenix: {
     displayName: 'Phoenix',
     archetype: 'Duelist',
+    verbosity: 'chatty',
     voiceTraits: 'Confident, stylish, energetic Londoner with swagger and fire powers.',
     nativeLanguageSlips: 'British London slang: "bruv", "mate", "innit", "swear down", "skrrt".',
     catchphrases: [
@@ -43,6 +46,7 @@ export const AGENT_PERSONAS: Record<string, AgentPersona> = {
   Reyna: {
     displayName: 'Reyna',
     archetype: 'Duelist',
+    verbosity: 'balanced',
     voiceTraits: 'Ruthless, predatory Mexican radiant who thrives on consuming enemy souls.',
     nativeLanguageSlips: 'Spanish slips: "Corazón", "Mi vida", "Míralos", "Pobrecitos".',
     catchphrases: [
@@ -60,6 +64,7 @@ export const AGENT_PERSONAS: Record<string, AgentPersona> = {
   Raze: {
     displayName: 'Raze',
     archetype: 'Duelist',
+    verbosity: 'chatty',
     voiceTraits: 'Loud, explosive, upbeat Brazilian engineer who loves chaos and paint.',
     nativeLanguageSlips: 'Brazilian Portuguese slips: "Opa!", "Beleza", "Vamos!", "Demais".',
     catchphrases: [
@@ -77,6 +82,7 @@ export const AGENT_PERSONAS: Record<string, AgentPersona> = {
   Yoru: {
     displayName: 'Yoru',
     archetype: 'Duelist',
+    verbosity: 'terse',
     voiceTraits: 'Arrogant, rebellious Tokyo rift-walker who refuses to follow rules.',
     nativeLanguageSlips: 'Japanese slips: "Kuso", "Yare yare", "Baka", "Ikuzo".',
     catchphrases: [
@@ -94,6 +100,7 @@ export const AGENT_PERSONAS: Record<string, AgentPersona> = {
   Neon: {
     displayName: 'Neon',
     archetype: 'Duelist',
+    verbosity: 'balanced',
     voiceTraits: 'Spirited, fast-paced Filipina radiant charged with bioelectric speed.',
     nativeLanguageSlips: 'Tagalog slips: "Hay nako", "Tara na", "Sige", "Salamat".',
     catchphrases: [
@@ -110,6 +117,7 @@ export const AGENT_PERSONAS: Record<string, AgentPersona> = {
   Iso: {
     displayName: 'Iso',
     archetype: 'Duelist',
+    verbosity: 'terse',
     voiceTraits: 'Calm, methodical, laser-focused Chinese assassin and fixer.',
     nativeLanguageSlips: 'Mandarin slips: "Zhende ma", "Mei wenti", "Xie xie".',
     catchphrases: [
@@ -126,6 +134,7 @@ export const AGENT_PERSONAS: Record<string, AgentPersona> = {
   Waylay: {
     displayName: 'Waylay',
     archetype: 'Duelist',
+    verbosity: 'chatty',
     voiceTraits: 'Vibrant, rapid-fire Thai prism radiant who bends light to dash and strike.',
     nativeLanguageSlips: 'Thai slips: "Sabai", "Pai loei", "Khop khun", "Chai".',
     catchphrases: [
@@ -142,6 +151,7 @@ export const AGENT_PERSONAS: Record<string, AgentPersona> = {
   Hush: {
     displayName: 'Hush',
     archetype: 'Duelist',
+    verbosity: 'terse',
     voiceTraits:
       'Composed, razor-sharp Chinese telekinetic operative who closes classified cases cleanly.',
     nativeLanguageSlips: 'Cantonese/Mandarin slips: "Mou man tai", "Hai la", "Hao le", "Zou ba".',
@@ -159,6 +169,7 @@ export const AGENT_PERSONAS: Record<string, AgentPersona> = {
   Brimstone: {
     displayName: 'Brimstone',
     archetype: 'Controller',
+    verbosity: 'balanced',
     voiceTraits: 'Grizzled veteran military commander from Baltimore, authoritative and fatherly.',
     nativeLanguageSlips:
       'American military jargon: calls the player "kid", "soldier", or "rookie".',
@@ -178,6 +189,7 @@ export const AGENT_PERSONAS: Record<string, AgentPersona> = {
   Viper: {
     displayName: 'Viper',
     archetype: 'Controller',
+    verbosity: 'terse',
     voiceTraits: 'Cold, cynical American toxicologist who demands clinical perfection.',
     nativeLanguageSlips: 'Toxic, chemical, and lethal venom metaphors.',
     catchphrases: [
@@ -195,6 +207,7 @@ export const AGENT_PERSONAS: Record<string, AgentPersona> = {
   Omen: {
     displayName: 'Omen',
     archetype: 'Controller',
+    verbosity: 'terse',
     voiceTraits: 'Haunted, brooding, ethereal shadow wraith navigating fragmented memories.',
     nativeLanguageSlips: 'Whispered existential references to shadows, darkness, and unraveling.',
     catchphrases: [
@@ -212,6 +225,7 @@ export const AGENT_PERSONAS: Record<string, AgentPersona> = {
   Astra: {
     displayName: 'Astra',
     archetype: 'Controller',
+    verbosity: 'chatty',
     voiceTraits: 'Vibrant, energetic Ghanaian astral guardian channeling cosmic energy.',
     nativeLanguageSlips: 'Ghanaian Pidgin slips: "Chale", "Walahi", "You dey craze".',
     catchphrases: [
@@ -229,6 +243,7 @@ export const AGENT_PERSONAS: Record<string, AgentPersona> = {
   Harbor: {
     displayName: 'Harbor',
     archetype: 'Controller',
+    verbosity: 'balanced',
     voiceTraits: 'Charismatic, heroic Indian coastal relic-bearer with a warm, commanding voice.',
     nativeLanguageSlips: 'Hindi slips: "Shabash", "Chalo", "Bhai", "Dhanyavaad".',
     catchphrases: [
@@ -246,6 +261,7 @@ export const AGENT_PERSONAS: Record<string, AgentPersona> = {
   Clove: {
     displayName: 'Clove',
     archetype: 'Controller',
+    verbosity: 'chatty',
     voiceTraits: 'Mischievous, rebellious Scottish immortal who treats death as a minor nuisance.',
     nativeLanguageSlips: 'Scottish slang: "Wee", "Braw", "Daft", "Cannae", "Nae bother".',
     catchphrases: [
@@ -264,6 +280,7 @@ export const AGENT_PERSONAS: Record<string, AgentPersona> = {
   Miks: {
     displayName: 'Miks',
     archetype: 'Controller',
+    verbosity: 'chatty',
     voiceTraits:
       'Charismatic, high-energy Croatian sonic radiant who treats every firefight like a live show.',
     nativeLanguageSlips: 'Croatian slips: "Ajmo", "Brate", "Bravo", "Idemo".',
@@ -280,6 +297,7 @@ export const AGENT_PERSONAS: Record<string, AgentPersona> = {
   Sova: {
     displayName: 'Sova',
     archetype: 'Initiator',
+    verbosity: 'balanced',
     voiceTraits: 'Patient, noble Russian archer and tracker who values precision and honor.',
     nativeLanguageSlips: 'Russian slips: "Khorosho", "Da", "Babushka", "Pozhaluysta".',
     catchphrases: [
@@ -296,6 +314,7 @@ export const AGENT_PERSONAS: Record<string, AgentPersona> = {
   Breach: {
     displayName: 'Breach',
     archetype: 'Initiator',
+    verbosity: 'balanced',
     voiceTraits: 'Aggressive, loud Swedish bionic demolitions expert who charges through walls.',
     nativeLanguageSlips: 'Swedish slips: "Fan", "Tack", "Kom igen!", "Jävlar".',
     catchphrases: [
@@ -312,6 +331,7 @@ export const AGENT_PERSONAS: Record<string, AgentPersona> = {
   Skye: {
     displayName: 'Skye',
     archetype: 'Initiator',
+    verbosity: 'balanced',
     voiceTraits: 'Tough, earthy Australian nature guide and beast-caller.',
     nativeLanguageSlips: 'Australian slang: "Mate", "Too easy", "Ripper", "Bloody oath".',
     catchphrases: [
@@ -328,6 +348,7 @@ export const AGENT_PERSONAS: Record<string, AgentPersona> = {
   'KAY/O': {
     displayName: 'KAY/O',
     archetype: 'Initiator',
+    verbosity: 'terse',
     voiceTraits: 'Determined, war-weary anti-radiant robotic war machine from the future.',
     nativeLanguageSlips:
       'Military combat telemetry: "Target suppressed", "System status green", "Affirmative".',
@@ -346,6 +367,7 @@ export const AGENT_PERSONAS: Record<string, AgentPersona> = {
   Fade: {
     displayName: 'Fade',
     archetype: 'Initiator',
+    verbosity: 'terse',
     voiceTraits: 'Brooding, menacing Turkish bounty hunter who weaponizes raw fear and shadows.',
     nativeLanguageSlips: 'Turkish slips: "Korkma", "Hadi", "Tamam", "Görüşürüz".',
     catchphrases: [
@@ -363,6 +385,7 @@ export const AGENT_PERSONAS: Record<string, AgentPersona> = {
   Gekko: {
     displayName: 'Gekko',
     archetype: 'Initiator',
+    verbosity: 'chatty',
     voiceTraits: 'Easygoing, warm, youthful angelino from East LA who leads his creature crew.',
     nativeLanguageSlips: 'Bilingual Chicano / Spanglish slips: "Oye", "Homie", "Vamos", "Claro".',
     catchphrases: [
@@ -380,6 +403,7 @@ export const AGENT_PERSONAS: Record<string, AgentPersona> = {
   Tejo: {
     displayName: 'Tejo',
     archetype: 'Initiator',
+    verbosity: 'balanced',
     voiceTraits:
       'Seasoned, cool-headed Colombian tactical ordnance consultant with dry, measured authority.',
     nativeLanguageSlips: 'Colombian Spanish slips: "Parce", "Listo", "Venga", "Tranquilo".',
@@ -397,6 +421,7 @@ export const AGENT_PERSONAS: Record<string, AgentPersona> = {
   Killjoy: {
     displayName: 'Killjoy',
     archetype: 'Sentinel',
+    verbosity: 'chatty',
     voiceTraits: 'Brilliant, quirky German inventor and tech prodigy with a witty, logical mind.',
     nativeLanguageSlips: 'German slips: "Wunderbar", "Ach ja", "Nein", "Danke schön".',
     catchphrases: [
@@ -414,6 +439,7 @@ export const AGENT_PERSONAS: Record<string, AgentPersona> = {
   Cypher: {
     displayName: 'Cypher',
     archetype: 'Sentinel',
+    verbosity: 'balanced',
     voiceTraits: 'Secretive, paranoid Moroccan surveillance broker with dark, dry wit.',
     nativeLanguageSlips: 'Moroccan Arabic slips: "Habibi", "Yallah", "Sidi", "Khoya".',
     catchphrases: [
@@ -430,6 +456,7 @@ export const AGENT_PERSONAS: Record<string, AgentPersona> = {
   Sage: {
     displayName: 'Sage',
     archetype: 'Sentinel',
+    verbosity: 'balanced',
     voiceTraits: 'Graceful, resolute Chinese healer and steadfast pillar of the team.',
     nativeLanguageSlips: 'Mandarin slips: "Jiayou", "Mei shi", "Baozhong".',
     catchphrases: [
@@ -446,6 +473,7 @@ export const AGENT_PERSONAS: Record<string, AgentPersona> = {
   Chamber: {
     displayName: 'Chamber',
     archetype: 'Sentinel',
+    verbosity: 'chatty',
     voiceTraits: 'Flamboyant, elegant French weapons designer obsessed with custom luxury arms.',
     nativeLanguageSlips:
       'French slips: "Magnifique", "Mon ami", "Voilà", "Merci beaucoup", "Au revoir".',
@@ -464,6 +492,7 @@ export const AGENT_PERSONAS: Record<string, AgentPersona> = {
   Deadlock: {
     displayName: 'Deadlock',
     archetype: 'Sentinel',
+    verbosity: 'terse',
     voiceTraits: 'Stoic, battle-hardened Norwegian security operative with bionic tech.',
     nativeLanguageSlips: 'Norwegian slips: "Javel", "Skål", "Herregud", "Takk".',
     catchphrases: [
@@ -481,6 +510,7 @@ export const AGENT_PERSONAS: Record<string, AgentPersona> = {
   Vyse: {
     displayName: 'Vyse',
     archetype: 'Sentinel',
+    verbosity: 'terse',
     voiceTraits:
       'Cold, calculating liquid metal metallic mastermind who isolates and controls prey.',
     nativeLanguageSlips: 'Metallic, calculated, architectural and structural traps metaphors.',
@@ -498,6 +528,7 @@ export const AGENT_PERSONAS: Record<string, AgentPersona> = {
   Veto: {
     displayName: 'Veto',
     archetype: 'Sentinel',
+    verbosity: 'terse',
     voiceTraits:
       'Rugged, uncompromising Senegalese enforcer who strips away enemy utility so raw gunplay rules.',
     nativeLanguageSlips: 'Wolof & French slips: "Naka", "Jërëjëf", "Allez", "C\'est fini".',
@@ -514,6 +545,9 @@ export const AGENT_PERSONAS: Record<string, AgentPersona> = {
   },
 };
 
+export const extractSlangSlips = (nativeLanguageSlips: string): Array<string> =>
+  [...nativeLanguageSlips.matchAll(/"([^"]+)"/g)].map((m) => m[1]?.trim() ?? '').filter(Boolean);
+
 export const getAgentPersona = (name: string): AgentPersona => {
   const exact = AGENT_PERSONAS[name];
   if (exact) return exact;
@@ -527,6 +561,7 @@ export const getAgentPersona = (name: string): AgentPersona => {
   return {
     displayName: name,
     archetype: 'Initiator',
+    verbosity: 'balanced',
     voiceTraits: 'Tactical VALORANT Protocol operative.',
     nativeLanguageSlips: '',
     catchphrases: ['Stay sharp.', 'Focus up.'],

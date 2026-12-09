@@ -5,11 +5,12 @@ import worker from '../src/index';
 import {
   buildMatchHighlights,
   computeStreak,
+  formatDialogueWithMention,
   makeGetLatestRankChange,
   STREAK_WINDOW_MS,
 } from '../src/handles';
 import { extractCauseDetails } from '../src/logger';
-import { AGENT_PERSONAS, getAgentPersona } from '../src/personas';
+import { AGENT_PERSONAS, extractSlangSlips, getAgentPersona } from '../src/personas';
 import {
   buildDownRankPartnerPrompt,
   buildLossStreakPartnerPrompt,
@@ -18,6 +19,7 @@ import {
   buildWinStreakPartnerPrompt,
   CREATIVE_ANGLES,
   MENTION_PLACEMENTS,
+  PLAYER_TOKEN,
 } from '../src/prompts';
 import { AccountV2, MMRHistoryV2 } from '../src/schemas';
 import { KVClient } from '../src/services';
@@ -134,7 +136,18 @@ describe('Agent Personas', () => {
     }
     for (const persona of Object.values(AGENT_PERSONAS)) {
       expect(persona.catchphrases.length).toBeGreaterThanOrEqual(6);
+      expect(['terse', 'balanced', 'chatty']).toContain(persona.verbosity);
     }
+  });
+
+  it('extracts individual quoted slang slips from nativeLanguageSlips', () => {
+    expect(extractSlangSlips(getAgentPersona('Sova').nativeLanguageSlips)).toEqual([
+      'Khorosho',
+      'Da',
+      'Babushka',
+      'Pozhaluysta',
+    ]);
+    expect(extractSlangSlips(getAgentPersona('Viper').nativeLanguageSlips)).toEqual([]);
   });
 });
 
@@ -279,8 +292,6 @@ describe('Streak Calculation (computeStreak)', () => {
 
 describe('Escalating Partner Prompts', () => {
   const dummyCtx = {
-    player: '**TestPlayer#0001**',
-    discordMention: '<@123456789>',
     persona: getAgentPersona('Reyna'),
     map: 'Bind',
     lastChange: 24,
@@ -290,7 +301,8 @@ describe('Escalating Partner Prompts', () => {
   it('generates escalating win streak prompts (3 vs 5+ wins)', () => {
     const prompt3 = buildWinStreakPartnerPrompt(dummyCtx, 3);
     expect(prompt3).toContain('3-game win streak');
-    expect(prompt3).toContain('<@123456789>');
+    expect(prompt3).toContain(PLAYER_TOKEN);
+    expect(prompt3).not.toContain('<@123456789>');
 
     const prompt5 = buildWinStreakPartnerPrompt(dummyCtx, 5, 32);
     expect(prompt5).toContain('5-game win streak');
@@ -347,36 +359,58 @@ describe('Escalating Partner Prompts', () => {
     expect(prompt).toContain('31 kills');
   });
 
-  it('rotates style cues, creative angles, mention placement, and optional single catchphrase', () => {
-    const withCatchphrase = buildWinStreakPartnerPrompt(
+  it('rotates style cues, length modes, single slang slips, and mention placement', () => {
+    const withCue = buildWinStreakPartnerPrompt(
       {
         ...dummyCtx,
         styleCue: {
           angle: CREATIVE_ANGLES[0],
+          lengthMode: 'medium',
           mentionPlacement: MENTION_PLACEMENTS[0],
           catchphrase: 'The hunt begins.',
+          slangSlip: 'Corazón',
         },
       },
       3,
     );
-    expect(withCatchphrase).toContain(`Delivery angle: ${CREATIVE_ANGLES[0]}.`);
-    expect(withCatchphrase).toContain(`${MENTION_PLACEMENTS[0]} (<@123456789>).`);
-    expect(withCatchphrase).toContain('The hunt begins.');
-    expect(withCatchphrase).not.toContain('They will cower!');
+    expect(withCue).toContain('Length: Medium');
+    expect(withCue).toContain(`Delivery angle: ${CREATIVE_ANGLES[0]}.`);
+    expect(withCue).toContain(`${MENTION_PLACEMENTS[0]}.`);
+    expect(withCue).toContain('The hunt begins.');
+    expect(withCue).toContain('Optional slang slip (use at most once or skip): "Corazón"');
+    expect(withCue).not.toContain('Pobrecitos');
+    expect(withCue).not.toContain('They will cower!');
 
-    const withoutCatchphrase = buildWinStreakPartnerPrompt(
+    const withoutCue = buildWinStreakPartnerPrompt(
       {
         ...dummyCtx,
         styleCue: {
           angle: CREATIVE_ANGLES[2],
+          lengthMode: 'short',
           mentionPlacement: MENTION_PLACEMENTS[1],
         },
       },
       3,
     );
-    expect(withoutCatchphrase).toContain(`Delivery angle: ${CREATIVE_ANGLES[2]}.`);
-    expect(withoutCatchphrase).toContain(`${MENTION_PLACEMENTS[1]} (<@123456789>).`);
-    expect(withoutCatchphrase).not.toContain('Optional catchphrase inspiration');
+    expect(withoutCue).toContain('Length: Short');
+    expect(withoutCue).toContain(`Delivery angle: ${CREATIVE_ANGLES[2]}.`);
+    expect(withoutCue).toContain(`${MENTION_PLACEMENTS[1]}.`);
+    expect(withoutCue).not.toContain('Optional catchphrase inspiration');
+    expect(withoutCue).not.toContain('Optional slang slip');
+  });
+
+  it('formats {player} as bold Riot ID in-sentence and appends Discord mention at the end', () => {
+    const formatted = formatDialogueWithMention(
+      '"Three wins on Bind, {player}, khorosho.\n<@99999> Your aim is steady."',
+      'JeffDaBezos#1001',
+      '766088566198632508',
+    );
+    expect(formatted).toBe(
+      'Three wins on Bind, **JeffDaBezos#1001**, khorosho. Your aim is steady. <@766088566198632508>',
+    );
+
+    const withoutDiscord = formatDialogueWithMention('Nice climb, {player}.', 'Kaaaizer#asl25', '');
+    expect(withoutDiscord).toBe('Nice climb, **Kaaaizer#asl25**.');
   });
 
   it('builds richer match highlights and renders them into partner prompts', () => {

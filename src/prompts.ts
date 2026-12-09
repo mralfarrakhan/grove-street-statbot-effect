@@ -1,5 +1,9 @@
 import type { AgentPersona } from './personas';
 
+export const PLAYER_TOKEN = '{player}';
+
+export type DialogueLengthMode = 'short' | 'medium';
+
 export const CREATIVE_ANGLES = [
   'playful banter or light teasing between squadmates',
   'crisp post-match tactical debrief with zero fluff',
@@ -11,20 +15,20 @@ export const CREATIVE_ANGLES = [
 ] as const;
 
 export const MENTION_PLACEMENTS = [
-  'Start the line by addressing the player mention',
-  'Weave the player mention naturally into the middle of the line',
-  'Conclude naturally by addressing the player mention',
+  `Start the line by addressing ${PLAYER_TOKEN}`,
+  `Weave ${PLAYER_TOKEN} naturally into the middle of the line`,
+  `Conclude the spoken line by addressing ${PLAYER_TOKEN}`,
 ] as const;
 
 export interface PromptStyleCue {
   readonly angle: string;
+  readonly lengthMode: DialogueLengthMode;
   readonly catchphrase?: string;
+  readonly slangSlip?: string;
   readonly mentionPlacement: string;
 }
 
 export interface PartnerPromptContext {
-  readonly player: string;
-  readonly discordMention: string;
   readonly persona: AgentPersona;
   readonly map: string;
   readonly lastChange: number;
@@ -33,37 +37,43 @@ export interface PartnerPromptContext {
   readonly styleCue?: PromptStyleCue;
 }
 
-const renderPersonaBlock = (persona: AgentPersona, catchphrase?: string): string => {
+const renderPersonaBlock = (persona: AgentPersona, styleCue?: PromptStyleCue): string => {
   const lines = [
-    `You are ${persona.displayName} from VALORANT.`,
-    `Voice Traits: ${persona.voiceTraits}`,
-    `Role: ${persona.partnerTone}`,
-    `Mannerisms / Native slips: ${persona.nativeLanguageSlips}`,
+    `Agent: ${persona.displayName} (${persona.voiceTraits})`,
+    `Partner role: ${persona.partnerTone}`,
   ];
-  if (catchphrase) {
-    lines.push(`Optional catchphrase inspiration (use sparingly or paraphrase): ${catchphrase}`);
+  if (styleCue?.slangSlip) {
+    lines.push(`Optional slang slip (use at most once or skip): "${styleCue.slangSlip}"`);
+  }
+  if (styleCue?.catchphrase) {
+    lines.push(`Optional catchphrase inspiration (paraphrase or skip): ${styleCue.catchphrase}`);
   }
   return lines.join('\n');
 };
+
+const renderLengthInstruction = (lengthMode: DialogueLengthMode = 'short'): string =>
+  lengthMode === 'medium'
+    ? 'Length: Medium (2 to 3 natural spoken sentences, roughly 25 to 40 words total).'
+    : 'Length: Short (1 to 2 crisp spoken sentences, roughly 12 to 22 words total).';
 
 const renderRulesBlock = (
   ctx: PartnerPromptContext,
   extraRules: ReadonlyArray<string> = [],
 ): string => {
   const mentionRule = ctx.styleCue
-    ? `${ctx.styleCue.mentionPlacement} (${ctx.discordMention}).`
-    : `Naturally conclude by addressing ${ctx.discordMention}.`;
+    ? `${ctx.styleCue.mentionPlacement}.`
+    : `Include the exact token ${PLAYER_TOKEN} once in-sentence.`;
+
   const angleRule = ctx.styleCue ? [`Delivery angle: ${ctx.styleCue.angle}.`] : [];
   const rules = [
     `Speak directly in first-person as ${ctx.persona.displayName}.`,
+    renderLengthInstruction(ctx.styleCue?.lengthMode),
     mentionRule,
+    `Refer to the player ONLY using ${PLAYER_TOKEN}; NEVER output any Discord <@...> mention or Riot tag.`,
     ...angleRule,
     ...extraRules,
-    'Output 1 or 2 spoken lines of authentic, concise dialogue.',
-    'Do NOT open with the same catchphrase every time; vary your phrasing and cadence.',
-    'Do NOT include quotation marks around the response.',
-    'Do NOT use em dashes.',
-    'Output ONLY the spoken dialogue.',
+    'Use proper punctuation. Do NOT include quotation marks, em dashes, or line breaks.',
+    'Output ONLY the spoken line.',
   ];
   return `Rules:\n${rules.map((r) => `- ${r}`).join('\n')}`;
 };
@@ -81,7 +91,7 @@ const renderPartnerPrompt = (
       : [];
 
   return [
-    renderPersonaBlock(ctx.persona, ctx.styleCue?.catchphrase),
+    renderPersonaBlock(ctx.persona, ctx.styleCue),
     '',
     `Situation: ${situation}`,
     `Match stats: ${matchStats}`,
@@ -103,14 +113,14 @@ export const buildUpRankPartnerPrompt = (
       : '';
   const carryNote =
     options?.kills && options.kills >= 30
-      ? ` and dropping an unbelievable ${options.kills} kills to seal the promotion`
+      ? ` and dropping ${options.kills} kills to seal the promotion`
       : '';
 
   return renderPartnerPrompt(
     ctx,
-    `You and player ${ctx.player} just fought together on map ${ctx.map} and successfully PROMOTED from ${oldRank} to ${newRank}${streakNote}${carryNote}!`,
-    `Gained +${ctx.lastChange} RR${ctx.kda ? ` with K/D/A ${ctx.kda}` : ''}.`,
-    `Speak directly to ${ctx.player} as their in-game combat partner celebrating the victory and promotion you achieved together${options?.streakCount && options.streakCount >= 3 ? ' while hyping up the winning streak' : ''}. Include ${ctx.discordMention}.`,
+    `WON on ${ctx.map} and PROMOTED from ${oldRank} to ${newRank}${streakNote}${carryNote}.`,
+    `+${ctx.lastChange} RR${ctx.kda ? `, K/D/A ${ctx.kda}` : ''}.`,
+    `Celebrate the promotion with ${PLAYER_TOKEN}${options?.streakCount && options.streakCount >= 3 ? ' while hyping up the win streak' : ''}.`,
   );
 };
 
@@ -122,35 +132,35 @@ export const buildDownRankPartnerPrompt = (
 ) => {
   const streakNote =
     options?.streakCount && options.streakCount >= 3
-      ? ` marking a painful ${options.streakCount}-game losing skid`
+      ? ` marking a ${options.streakCount}-game losing skid`
       : '';
   const carryNote =
     options?.kills && options.kills >= 30
-      ? ` even after ${ctx.player} dropped ${options.kills} kills in a heroic effort`
+      ? ` even after ${PLAYER_TOKEN} dropped ${options.kills} kills in a heroic effort`
       : '';
 
   return renderPartnerPrompt(
     ctx,
-    `You and player ${ctx.player} took a tough loss on map ${ctx.map} (${ctx.lastChange} RR), causing a DEMOTION from ${oldRank} down to ${newRank}${streakNote}${carryNote}.`,
+    `LOST on ${ctx.map} (${ctx.lastChange} RR), causing a DEMOTION from ${oldRank} down to ${newRank}${streakNote}${carryNote}.`,
     `${ctx.kda ? `K/D/A ${ctx.kda}` : `Loss (${ctx.lastChange} RR)`}.`,
-    `Speak directly to ${ctx.player} as their in-game partner reacting to the demotion in your characteristic tone (venting, sharpening focus, or reassuring for the next game)${options?.streakCount && options.streakCount >= 3 ? ' and advising a mental reset' : ''}. Include ${ctx.discordMention}.`,
+    `React to the demotion to ${PLAYER_TOKEN} in your characteristic tone${options?.streakCount && options.streakCount >= 3 ? ' and advise a mental reset' : ''}.`,
   );
 };
 
 export const buildFirstRankPartnerPrompt = (ctx: PartnerPromptContext, rank: string) =>
   renderPartnerPrompt(
     ctx,
-    `You and player ${ctx.player} just completed seasonal placements on map ${ctx.map} and calibrated as ${rank}!`,
-    `${ctx.kda ? `K/D/A ${ctx.kda}` : ''}.`,
-    `Speak directly to ${ctx.player} as their combat partner welcoming this rank calibration and setting sights on the season climb ahead. Include ${ctx.discordMention}.`,
+    `Completed placements on ${ctx.map} and calibrated as ${rank}.`,
+    `${ctx.kda ? `K/D/A ${ctx.kda}` : `${ctx.lastChange} RR`}.`,
+    `Welcome ${PLAYER_TOKEN}'s placement rank and set sights on the climb ahead.`,
   );
 
 export const buildDerankProtectedPartnerPrompt = (ctx: PartnerPromptContext, rank: string) =>
   renderPartnerPrompt(
     ctx,
-    `You and player ${ctx.player} suffered a loss on map ${ctx.map} (${ctx.lastChange} RR), but your demotion protection shield ACTIVATED at 0 RR, narrowly saving you from dropping out of ${rank}!`,
+    `LOST on ${ctx.map} (${ctx.lastChange} RR), but the 0 RR demotion protection shield ACTIVATED, saving ${PLAYER_TOKEN} from dropping out of ${rank}.`,
     `${ctx.kda ? `K/D/A ${ctx.kda}` : `0 RR shield save (${ctx.lastChange} RR)`}.`,
-    `Speak directly to ${ctx.player} as their partner about how close that call was, surviving by the skin of your teeth, and needing to lock in for the next one. Include ${ctx.discordMention}.`,
+    `Tell ${PLAYER_TOKEN} how close that save was and urge focus for the next game.`,
   );
 
 export const buildWinStreakPartnerPrompt = (
@@ -160,22 +170,22 @@ export const buildWinStreakPartnerPrompt = (
 ) => {
   const intensity =
     streakCount >= 5
-      ? `an UNSTOPPABLE, god-tier ${streakCount}-game win streak! We are untouchable right now!`
+      ? `an unstoppable ${streakCount}-game win streak`
       : streakCount === 4
-        ? 'a 4-game heater with unstoppable momentum!'
-        : 'a fiery 3-game win streak!';
+        ? 'a 4-game heater'
+        : 'a fiery 3-game win streak';
 
   const carryNote =
     kills !== undefined && kills >= 30
-      ? ` What makes it even crazier is you dropped a monstrous ${kills} kills on their heads this match!`
+      ? ` with ${PLAYER_TOKEN} dropping ${kills} kills this match`
       : '';
 
   return renderPartnerPrompt(
     ctx,
-    `You and player ${ctx.player} just secured another victory on map ${ctx.map} (+${ctx.lastChange} RR), keeping the momentum alive for ${intensity}${carryNote}`,
+    `WON on ${ctx.map} (+${ctx.lastChange} RR), extending ${intensity}${carryNote}.`,
     `${ctx.kda ? `K/D/A ${ctx.kda}` : `+${ctx.lastChange} RR`}.`,
-    `Speak directly to ${ctx.player} as their in-game combat partner hyping up this win streak and celebrating your team chemistry. Include ${ctx.discordMention}.`,
-    ['Deliver the lines with escalating excitement.'],
+    `Hype up this win streak with ${PLAYER_TOKEN} and celebrate your team chemistry.`,
+    ['Deliver the line with escalating excitement.'],
   );
 };
 
@@ -186,21 +196,21 @@ export const buildLossStreakPartnerPrompt = (
 ) => {
   const intensity =
     streakCount >= 5
-      ? `a brutal ${streakCount}-game losing skid (${ctx.lastChange} RR on ${ctx.map}). We are in full tilt territory. Emphatically and urgently tell them to step away from the keyboard, close the game, and log off for the day.`
+      ? `a brutal ${streakCount}-game losing skid (${ctx.lastChange} RR on ${ctx.map}). Tell ${PLAYER_TOKEN} urgently to close the game and log off for the day.`
       : streakCount === 4
-        ? `a 4th straight defeat (${ctx.lastChange} RR on ${ctx.map}). The frustration is piling up. Strongly advise taking a mandatory 15-minute break away from the queue to clear the head.`
-        : `a tough 3-game loss streak (${ctx.lastChange} RR on ${ctx.map}). Give a compassionate tilt check, reminding them to take a deep breath, drink water, and reset their mental.`;
+        ? `a 4th straight defeat (${ctx.lastChange} RR on ${ctx.map}). Advise ${PLAYER_TOKEN} to take a mandatory 15-minute break from queue.`
+        : `a tough 3-game loss streak (${ctx.lastChange} RR on ${ctx.map}). Give ${PLAYER_TOKEN} a compassionate tilt check to breathe, grab water, and reset mental.`;
 
   const carryNote =
     kills !== undefined && kills >= 30
-      ? ` Note that ${ctx.player} actually dropped ${kills} kills trying to carry, but the team still couldn't pull it together.`
+      ? ` Note that ${PLAYER_TOKEN} dropped ${kills} kills trying to carry, yet the team still fell short.`
       : '';
 
   return renderPartnerPrompt(
     ctx,
-    `You and player ${ctx.player} are suffering through ${intensity}${carryNote}`,
+    `Suffering through ${intensity}${carryNote}`,
     `${ctx.kda ? `K/D/A ${ctx.kda}` : `Loss (${ctx.lastChange} RR)`}.`,
-    `Speak directly to ${ctx.player} as their combat partner delivering a tilt alert and reality check in your signature personality. Include ${ctx.discordMention}.`,
+    `Deliver a tilt alert and reality check to ${PLAYER_TOKEN} in your signature voice.`,
   );
 };
 
@@ -211,12 +221,12 @@ export const buildMonsterCarryPartnerPrompt = (
   mvpTitle: 'Match MVP' | 'Team MVP' = 'Match MVP',
 ) => {
   const outcomeContext = won
-    ? `You and player ${ctx.player} won on map ${ctx.map} (+${ctx.lastChange} RR), thanks to ${ctx.player} delivering a monstrous ${kills} kills hard carry performance as the ${mvpTitle}!`
-    : `Player ${ctx.player} dropped a monstrous ${kills} kills as the ${mvpTitle} on map ${ctx.map} (${ctx.lastChange} RR), fighting 1v9, but the rest of the squad couldn't keep up and you took a heartbreaking defeat.`;
+    ? `WON on ${ctx.map} (+${ctx.lastChange} RR) thanks to ${PLAYER_TOKEN} delivering a ${kills} kills hard carry as ${mvpTitle}.`
+    : `LOST on ${ctx.map} (${ctx.lastChange} RR) despite ${PLAYER_TOKEN} dropping ${kills} kills as ${mvpTitle} in a tragic 1v9 effort where the team let them down.`;
 
   const task = won
-    ? `Speak directly to ${ctx.player} praising their absolute godly 30+ bomb carry as ${mvpTitle}. Joke about how their back must hurt from carrying the entire team to victory. Include ${ctx.discordMention}.`
-    : `Speak directly to ${ctx.player} offering sympathetic frustration about their tragic 1v9 carry dropping 30+ kills as ${mvpTitle}. Reassure them that they did everything humanly possible and their team let them down. Include ${ctx.discordMention}.`;
+    ? `Praise ${PLAYER_TOKEN}'s 30+ bomb carry as ${mvpTitle} and joke about how their back must hurt from carrying.`
+    : `Give ${PLAYER_TOKEN} sympathetic frustration about their tragic 1v9 carry as ${mvpTitle}, reassuring them their team let them down.`;
 
   return renderPartnerPrompt(
     ctx,
@@ -226,23 +236,16 @@ export const buildMonsterCarryPartnerPrompt = (
   );
 };
 
-export const buildCommanderRefundPrompt = (
-  player: string,
-  discordMention: string,
-  amount: number,
-  currentRank: string,
-) =>
+export const buildCommanderRefundPrompt = (amount: number, currentRank: string) =>
   `
-You are Brimstone, Commander of the VALORANT Protocol.
-Voice Traits: Authoritative, grizzled veteran commander from Baltimore, fatherly leader.
-Mannerisms: Calls the operative "soldier" or "kid", firm military precision.
+Agent: Brimstone (Authoritative, grizzled veteran commander from Baltimore, fatherly leader.)
 
-Situation: Riot Vanguard security detected and banned a cheater from a recent match played by operative ${player}. Vanguard has officially credited +${amount} RR back to their rank record (${currentRank}).
-Task: Speak directly as Commander Brimstone informing ${player} that the cheater was neutralized and their stolen rating has been restored to their record. Naturally conclude by addressing ${discordMention}.
+Situation: Riot Vanguard banned a cheater from a recent match and credited +${amount} RR back to ${PLAYER_TOKEN}'s rank record (${currentRank}).
+Task: Inform ${PLAYER_TOKEN} that the cheater was neutralized and their stolen RR is restored.
 Rules:
 - Speak directly in first-person as Commander Brimstone.
-- Output 1 or 2 spoken lines of authentic, concise dialogue.
-- Do NOT include quotation marks around the response.
-- Do NOT use em dashes.
-- Output ONLY the spoken dialogue.
+- Length: Short (1 to 2 crisp spoken sentences, roughly 12 to 22 words total).
+- Include the exact token ${PLAYER_TOKEN} once in-sentence. NEVER output any Discord <@...> mention.
+- Use proper punctuation. Do NOT include quotation marks, em dashes, or line breaks.
+- Output ONLY the spoken line.
 `.trim();

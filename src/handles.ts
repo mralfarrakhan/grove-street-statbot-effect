@@ -30,13 +30,15 @@ import {
   MonsterCarry,
   type Report,
 } from './model';
-import { getAgentPersona } from './personas';
+import { type AgentPersona, extractSlangSlips, getAgentPersona } from './personas';
 import { fetchPlayerMatchPerformance, type PlayerMatchPerformance } from './match';
 import { logStructuredError } from './logger';
 import {
+  type DialogueLengthMode,
   type PartnerPromptContext,
   CREATIVE_ANGLES,
   MENTION_PLACEMENTS,
+  PLAYER_TOKEN,
   buildCommanderRefundPrompt,
   buildDerankProtectedPartnerPrompt,
   buildDownRankPartnerPrompt,
@@ -302,16 +304,37 @@ const cleanDialogue = (text: string) =>
   text
     .trim()
     .replace(/^["']|["']$/g, '')
+    .replace(/\s*\n+\s*/g, ' ')
     .trim();
+
+export const formatDialogueWithMention = (
+  dialogue: string,
+  playerTag: string,
+  discordUserId?: string,
+): string => {
+  const boldTag = `**${playerTag}**`;
+  const cleaned = cleanDialogue(dialogue)
+    .replace(/<@!?\d+>/g, '')
+    .replaceAll(PLAYER_TOKEN, boldTag)
+    .replace(/\s{2,}/g, ' ')
+    .trim();
+
+  if (!discordUserId) return cleaned;
+  return `${cleaned} <@${discordUserId}>`.trim();
+};
 
 const generateAndCreateHookMessage = ({
   agent,
   prompt,
   fallback,
+  playerTag,
+  discordUserId,
 }: {
   agent: Agent;
   prompt: string;
   fallback: string;
+  playerTag: string;
+  discordUserId?: string;
 }) =>
   AIClient.pipe(
     Effect.flatMap((ai) => ai.run(prompt)),
@@ -319,7 +342,7 @@ const generateAndCreateHookMessage = ({
     Effect.flatMap((res) => {
       const text = res.response ?? res.choices?.[0]?.message.content;
       if (text && text.trim().length > 0) {
-        return Effect.succeed(cleanDialogue(text));
+        return Effect.succeed(formatDialogueWithMention(text, playerTag, discordUserId));
       }
       return logStructuredError(
         'ai_empty_response',
@@ -348,6 +371,13 @@ const generateAndCreateHookMessage = ({
 const pickRandom = <A>(items: readonly [A, ...Array<A>]): Effect.Effect<A> =>
   Random.nextIntBetween(0, items.length).pipe(Effect.map((idx) => items[idx] ?? items[0]));
 
+export const pickLengthMode = (
+  verbosity: AgentPersona['verbosity'],
+): Effect.Effect<DialogueLengthMode> => {
+  const shortThreshold = verbosity === 'terse' ? 0.8 : verbosity === 'chatty' ? 0.3 : 0.5;
+  return Random.next.pipe(Effect.map((r) => (r < shortThreshold ? 'short' : 'medium')));
+};
+
 const pickOptionalCatchphrase = (
   catchphrases: ReadonlyArray<string>,
 ): Effect.Effect<string | undefined> =>
@@ -355,6 +385,13 @@ const pickOptionalCatchphrase = (
     ? Effect.succeed(undefined)
     : Effect.all([Random.nextBoolean, Random.nextIntBetween(0, catchphrases.length)]).pipe(
         Effect.map(([include, idx]) => (include ? catchphrases[idx] : undefined)),
+      );
+
+const pickOptionalSlangSlip = (slips: ReadonlyArray<string>): Effect.Effect<string | undefined> =>
+  slips.length === 0
+    ? Effect.succeed(undefined)
+    : Effect.all([Random.next, Random.nextIntBetween(0, slips.length)]).pipe(
+        Effect.map(([roll, idx]) => (roll < 0.35 ? slips[idx] : undefined)),
       );
 
 export const buildMatchHighlights = ({
@@ -449,13 +486,13 @@ const buildMatchReport = ({
 
           return Effect.all({
             angle: pickRandom(CREATIVE_ANGLES),
+            lengthMode: pickLengthMode(persona.verbosity),
             mentionPlacement: pickRandom(MENTION_PLACEMENTS),
             catchphrase: pickOptionalCatchphrase(persona.catchphrases),
+            slangSlip: pickOptionalSlangSlip(extractSlangSlips(persona.nativeLanguageSlips)),
           }).pipe(
             Effect.flatMap((styleCue) => {
               const prompt = buildPrompt({
-                player: `**${p.name}#${p.tag}**`,
-                discordMention: `<@${p.discord_user_id}>`,
                 persona,
                 map: map !== '' ? map : 'Unknown Map',
                 lastChange,
@@ -468,6 +505,8 @@ const buildMatchReport = ({
                 agent: selectedAgent,
                 prompt,
                 fallback,
+                playerTag: `${p.name}#${p.tag}`,
+                discordUserId: p.discord_user_id,
               });
             }),
           );
@@ -489,18 +528,15 @@ const makeBuildReport = (p: Player) => (r: Report) =>
               agents.data.find((a) => a.displayName.toLowerCase() === 'brimstone') ??
               agents.data[0] ??
               defaultAgent;
-            const prompt = buildCommanderRefundPrompt(
-              `**${p.name}#${p.tag}**`,
-              `<@${p.discord_user_id}>`,
-              amount,
-              currentRank,
-            );
+            const prompt = buildCommanderRefundPrompt(amount, currentRank);
             const fallback = `**${p.name}#${p.tag}** received +${amount} refunded RR after Vanguard banned a cheater. Justice served, <@${p.discord_user_id}>.`;
 
             return generateAndCreateHookMessage({
               agent: brimstone,
               prompt,
               fallback,
+              playerTag: `${p.name}#${p.tag}`,
+              discordUserId: p.discord_user_id,
             });
           }),
         ),
